@@ -1845,6 +1845,7 @@ static apt_bool_t speech_on_session_terminate(mrcp_application_t *application, m
 		switch_event_create_subclass(&event, SWITCH_EVENT_CUSTOM, MY_EVENT_PROFILE_CLOSE);
 		if (event) {
 			switch_event_add_header_string(event, SWITCH_STACK_BOTTOM, "MRCP-Profile", schannel->profile->name);
+			switch_event_add_header_string(event, SWITCH_STACK_BOTTOM, "Channel-State", speech_channel_state_to_string(schannel->state));
 			if (schannel->type == SPEECH_CHANNEL_SYNTHESIZER) {
 				switch_event_add_header_string(event, SWITCH_STACK_BOTTOM, "MRCP-Resource-Type", "TTS");
 			} else {
@@ -3454,7 +3455,21 @@ static switch_status_t recog_asr_feed(switch_asr_handle_t *ah, void *data, unsig
 {
 	switch_size_t slen = len;
 	speech_channel_t *schannel = (speech_channel_t *) ah->private_info;
-	return speech_channel_write(schannel, data, &slen);
+	switch_status_t status;
+
+	if (!schannel || !schannel->mutex) {
+		return SWITCH_STATUS_FALSE;
+	}
+
+    switch_mutex_lock(schannel->mutex);
+    speech_channel_state_t state = schannel->state;
+    switch_mutex_unlock(schannel->mutex);
+    if (state == SPEECH_CHANNEL_CLOSED || state == SPEECH_CHANNEL_ERROR) {
+		status = SWITCH_STATUS_FALSE;
+    } else {
+		status = speech_channel_write(schannel, data, &slen);
+    }
+    return status;
 }
 
 /**
@@ -3619,11 +3634,10 @@ static apt_bool_t recog_message_handler(const mrcp_app_message_t *app_message)
 
 static apt_bool_t recog_on_terminate_event(mrcp_application_t *application, mrcp_session_t *session, mrcp_channel_t *channel)
 {
-	/* We may get this (terminate) event when the server disconnects. Terminating the session forces closing of
-	 * the speech channel so we can stop recognition in recog_channel_check_results(). */
-	mrcp_application_session_terminate(session);
-
-	return TRUE;
+ speech_channel_t *schannel = (speech_channel_t *) mrcp_application_session_object_get(session);
+    /* Let FreeSWITCH close ASR and terminate the disconnected MRCP session. */
+    speech_channel_set_state(schannel, SPEECH_CHANNEL_ERROR);
+    return TRUE;
 }
 
 /**
