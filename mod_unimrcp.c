@@ -240,7 +240,7 @@ static unimrcp_param_id_t *unimrcp_param_id_create(int id, switch_memory_pool_t 
  */
 
 /* size of the buffer */
-#define AUDIO_QUEUE_SIZE (1024 * 32)
+#define AUDIO_QUEUE_SIZE (1024 * 256)
 
 /* Define to enable read/write logging and dumping of queue data to file */
 #undef MOD_UNIMRCP_DEBUG_AUDIO_QUEUE
